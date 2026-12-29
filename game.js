@@ -24,8 +24,11 @@
       this.overlayTitle = document.getElementById("overlay-title");
       this.overlaySubtitle = document.getElementById("overlay-subtitle");
       this.btnStart = document.getElementById("btn-start");
+      this.btnResume = document.getElementById("btn-resume");
       this.btnNext = document.getElementById("btn-next");
       this.btnMenu = document.getElementById("btn-menu");
+      this.menuTabsEl = document.getElementById("menu-tabs");
+      this.menuInfoEl = document.getElementById("menu-info");
       this.btnLevel1 = document.getElementById("btn-level-1");
       this.btnLevel2 = document.getElementById("btn-level-2");
       this.levelSelectEl = document.getElementById("level-select");
@@ -245,8 +248,33 @@
     bindEvents() {
       window.addEventListener("resize", () => this.resize());
       this.btnStart.addEventListener("click", () => this.startGame(this.selectedLevel));
+      this.btnResume.addEventListener("click", () => this.togglePause());
       this.btnNext.addEventListener("click", () => this.startGame(Math.min(2, this.level + 1)));
       this.btnMenu.addEventListener("click", () => this.returnToMenu());
+
+      this.menuTabsEl.querySelectorAll(".tab-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const tab = btn.dataset.tab;
+          const isAlready = btn.classList.contains("active");
+          this.menuTabsEl.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+          if (isAlready) {
+            this.menuInfoEl.classList.add("hidden");
+            return;
+          }
+          btn.classList.add("active");
+          this.menuInfoEl.classList.remove("hidden");
+          if (tab === "howto") {
+            this.menuInfoEl.innerHTML =
+              "Move with <b>A/D</b> or <b>←/→</b>, jump with <b>W/↑</b>. Rotate gyroscope rings with <b>Q/E</b> (select <b>1-3</b>), toggle switches with <b>Z/X/C</b>, and tend the garden with <b>S/↓/E</b>.";
+          } else if (tab === "settings") {
+            this.menuInfoEl.innerHTML =
+              "Use the header <b>Volume Slider</b> and <b>🔊 Mute</b> button to adjust audio at any time.";
+          } else if (tab === "credits") {
+            this.menuInfoEl.innerHTML =
+              "<b>G0950: Bonsai Gyroscope</b> — 2D HTML5 Canvas Fantasy Balance Game.";
+          }
+        });
+      });
       this.btnLevel1.addEventListener("click", () => {
         this.selectedLevel = 1;
         this.updateLevelButtons();
@@ -360,9 +388,12 @@
         sw.lockedTimer = 0;
       }
       this.btnPause.textContent = "Pause";
+      this.btnResume.classList.add("hidden");
       this.btnNext.classList.add("hidden");
       this.btnMenu.classList.add("hidden");
       this.levelSelectEl.classList.add("hidden");
+      this.menuTabsEl.classList.add("hidden");
+      this.menuInfoEl.classList.add("hidden");
       this.overlay.classList.add("hidden");
       this.updateHUD();
     }
@@ -371,10 +402,12 @@
       this.state = "menu";
       this.overlayTitle.textContent = "Bonsai Gyroscope";
       this.overlaySubtitle.textContent = "Select a level and stabilize the floating bonsai terrace.";
-      this.btnStart.textContent = "Start Game";
+      this.btnStart.textContent = "Play";
+      this.btnResume.classList.add("hidden");
       this.btnNext.classList.add("hidden");
       this.btnMenu.classList.add("hidden");
       this.levelSelectEl.classList.remove("hidden");
+      this.menuTabsEl.classList.remove("hidden");
       this.updateLevelButtons();
       this.overlay.classList.remove("hidden");
     }
@@ -385,9 +418,12 @@
         this.btnPause.textContent = "Resume";
         this.overlayTitle.textContent = "Paused";
         this.overlaySubtitle.textContent = "Take a breath. Press Resume or Space to continue.";
+        this.btnResume.classList.remove("hidden");
         this.btnStart.textContent = "Restart Level";
         this.btnMenu.classList.remove("hidden");
         this.levelSelectEl.classList.add("hidden");
+        this.menuTabsEl.classList.add("hidden");
+        this.menuInfoEl.classList.add("hidden");
         this.overlay.classList.remove("hidden");
       } else if (this.state === "paused") {
         this.state = "playing";
