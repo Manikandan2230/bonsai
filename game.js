@@ -13,7 +13,12 @@
       this.container = document.getElementById("canvas-container");
 
       // HUD & Overlay elements
+      this.hudLevel = document.getElementById("hud-level");
       this.hudStability = document.getElementById("hud-stability");
+      this.hudGyro = document.getElementById("hud-gyro");
+      this.hudEmp = document.getElementById("hud-emp");
+      this.hudSwitches = document.getElementById("hud-switches");
+      this.hudObjective = document.getElementById("hud-objective");
       this.hudScore = document.getElementById("hud-score");
       this.overlay = document.getElementById("game-overlay");
       this.overlayTitle = document.getElementById("overlay-title");
@@ -34,6 +39,9 @@
 
       // Gameplay state
       this.score = 0;
+      this.level = 1;
+      this.objectiveCount = 0;
+      this.objectiveTarget = 5;
       this.stability = 100;
       this.balanceState = "stable"; // "stable" | "warning" | "unstable"
       this.tiltAngle = 0;
@@ -387,7 +395,20 @@
     }
 
     updateHUD() {
+      this.hudLevel.textContent = `${this.level}`;
       this.hudStability.textContent = `${this.stability}%`;
+      this.hudStability.style.color =
+        this.stability < 35 ? "#e06c75" : this.stability < 65 ? "#d9b26f" : "#7fb685";
+
+      const ringDeg = Math.round((this.gyro.rings[this.gyro.selectedRing].angle * 180) / Math.PI);
+      this.hudGyro.textContent = `${ringDeg >= 0 ? "+" : ""}${ringDeg}°`;
+      this.hudEmp.textContent = `${Math.max(0, this.empTimer).toFixed(1)}s`;
+      this.hudEmp.style.color = this.empTimer <= 2.5 ? "#6ed3cf" : "#eef3ee";
+
+      this.hudSwitches.textContent = this.switches
+        .map((sw) => (sw.lockedTimer > 0 ? "✕" : sw.on ? "●" : "○"))
+        .join(" ");
+      this.hudObjective.textContent = `${this.objectiveCount}/${this.objectiveTarget}`;
       this.hudScore.textContent = `${Math.floor(this.score)}`;
     }
 
@@ -871,6 +892,13 @@
         if (Math.abs(g.x - spot.x) < 36 && Math.abs(g.y - spot.y) < 30) {
           g.interactTimer = 0.45;
           this.score += 25;
+          this.objectiveCount += 1;
+          if (this.objectiveCount >= this.objectiveTarget) {
+            this.level += 1;
+            this.objectiveCount = 0;
+            this.objectiveTarget += 2;
+            this.score += 100;
+          }
           this.stability = Math.min(100, this.stability + 5);
           if (spot.id === "bonsai") {
             this.canopyWeight = Math.max(0, this.canopyWeight - 0.25);
