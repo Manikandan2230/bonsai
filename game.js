@@ -117,7 +117,8 @@
       this.platforms = [
         { x: -145, y: -25, w: 290, h: 12 }, // Main terrace ground
         { x: -95, y: -62, w: 56, h: 8 },   // Left stone ledge
-        { x: 52, y: -68, w: 62, h: 8 }     // Right stone ledge
+        { x: 52, y: -68, w: 62, h: 8 },    // Right stone ledge
+        { x: -32, y: -102, w: 64, h: 8, minLevel: 2 } // Level 2+ upper bridge
       ];
 
       // Interactive environment spots
@@ -882,6 +883,7 @@
       // Platform collision detection (one-way top-down landing)
       g.onGround = false;
       for (const plat of this.platforms) {
+        if (plat.minLevel && this.level < plat.minLevel) continue;
         const withinX = g.x + g.width * 0.35 >= plat.x && g.x - g.width * 0.35 <= plat.x + plat.w;
         if (withinX && g.vy >= 0 && prevY <= plat.y && g.y >= plat.y) {
           g.y = plat.y;
@@ -943,6 +945,7 @@
     drawPlatforms(ctx) {
       for (let i = 1; i < this.platforms.length; i++) {
         const p = this.platforms[i];
+        if (p.minLevel && this.level < p.minLevel) continue;
         ctx.fillStyle = "#5c7069";
         ctx.beginPath();
         ctx.roundRect(p.x, p.y, p.w, p.h, 4);
@@ -1046,14 +1049,14 @@
           this.tiltVelocity += this.joltDirection * this.joltIntensity;
           this.screenShake = 0.85;
           this.joltRecoveryPending = true;
-          this.joltTimer = 5.5 + Math.random() * 4.5;
+          this.joltTimer = this.level >= 2 ? 4.0 + Math.random() * 3.0 : 5.5 + Math.random() * 4.5;
         }
       } else {
         this.joltTimer -= dt;
         if (this.joltTimer <= 0) {
           this.joltDirection = Math.random() > 0.5 ? 1 : -1;
-          this.joltIntensity = this.level === 1 ? 0.45 + Math.random() * 0.25 : 0.75 + Math.random() * 0.55;
-          this.joltWarningTimer = 1.8;
+          this.joltIntensity = this.level === 1 ? 0.45 + Math.random() * 0.25 : 0.85 + Math.random() * 0.6;
+          this.joltWarningTimer = this.level >= 2 ? 1.3 : 1.8;
         }
       }
     }
@@ -1116,10 +1119,10 @@
       if (this.empTimer <= 0) {
         const target = this.switches[this.lastUsedSwitchId];
         if (target) {
-          target.lockedTimer = 4.5;
+          target.lockedTimer = this.level >= 2 ? 5.5 : 4.5;
         }
         this.empPulseAnim = 1.0;
-        this.empTimer = 11.0 + Math.random() * 3.0;
+        this.empTimer = this.level >= 2 ? 8.0 + Math.random() * 2.5 : 11.0 + Math.random() * 3.0;
       }
     }
 
@@ -1181,9 +1184,10 @@
 
     updateBranchKnocks(dt) {
       const g = this.gardener;
+      const growthMult = this.level >= 2 ? 1.6 : 1.0;
       for (const b of this.branchKnocks) {
         if (b.cooldown > 0) b.cooldown = Math.max(0, b.cooldown - dt);
-        b.growth = Math.min(1, b.growth + b.speed * dt);
+        b.growth = Math.min(1, b.growth + b.speed * growthMult * dt);
 
         // Collision detection when branch is overgrown
         if (b.growth > 0.65 && b.cooldown <= 0) {
