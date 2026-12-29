@@ -39,6 +39,14 @@
       this.tiltAngle = 0;
       this.tiltVelocity = 0;
       this.platformInertia = 1.4;
+
+      // External Jolt Events
+      this.joltTimer = 6.0;
+      this.joltWarningTimer = 0;
+      this.joltDirection = 1; // -1 left, 1 right
+      this.joltIntensity = 0.9;
+      this.screenShake = 0;
+      this.joltRecoveryPending = false;
       this.gyroSpin = 0;
       this.inputTilt = 0;
       this.canopyWeight = 0.25; // Canopy imbalance torque
@@ -274,6 +282,7 @@
       if (this.state !== "playing") return;
 
       this.updateGardener(dt);
+      this.updateJolts(dt);
 
       // Update gyroscope gimbal rings
       const ring = this.gyro.rings[this.gyro.selectedRing];
@@ -344,6 +353,13 @@
 
       ctx.clearRect(0, 0, w, h);
 
+      ctx.save();
+      if (this.screenShake > 0) {
+        const sx = (Math.random() - 0.5) * this.screenShake * 14;
+        const sy = (Math.random() - 0.5) * this.screenShake * 14;
+        ctx.translate(sx, sy);
+      }
+
       // 1. Layered Fantasy Sky, Moon & Stars
       this.drawSkyAndStars(ctx, w, h);
 
@@ -384,6 +400,11 @@
 
       // 6. Foreground Glowing Fireflies
       this.drawFireflies(ctx, w, h);
+
+      // 7. Jolt Warning Indicator
+      this.drawJoltWarning(ctx, w, h);
+
+      ctx.restore();
     }
 
     drawSkyAndStars(ctx, w, h) {
@@ -907,6 +928,47 @@
         ctx.fill();
       }
       ctx.globalAlpha = 1;
+    }
+
+    updateJolts(dt) {
+      if (this.screenShake > 0) {
+        this.screenShake = Math.max(0, this.screenShake - dt * 2.8);
+      }
+
+      if (this.joltRecoveryPending && this.balanceState === "stable") {
+        this.joltRecoveryPending = false;
+        this.score += 40;
+      }
+
+      if (this.joltWarningTimer > 0) {
+        this.joltWarningTimer -= dt;
+        if (this.joltWarningTimer <= 0) {
+          // Trigger external jolt
+          this.tiltVelocity += this.joltDirection * this.joltIntensity;
+          this.screenShake = 0.85;
+          this.joltRecoveryPending = true;
+          this.joltTimer = 5.5 + Math.random() * 4.5;
+        }
+      } else {
+        this.joltTimer -= dt;
+        if (this.joltTimer <= 0) {
+          this.joltDirection = Math.random() > 0.5 ? 1 : -1;
+          this.joltIntensity = 0.75 + Math.random() * 0.55;
+          this.joltWarningTimer = 1.6;
+        }
+      }
+    }
+
+    drawJoltWarning(ctx, w, h) {
+      if (this.joltWarningTimer <= 0 || this.state !== "playing") return;
+      const pulse = 0.55 + 0.45 * Math.sin(this.elapsed * 14);
+      const arrow = this.joltDirection > 0 ? "→" : "←";
+      ctx.save();
+      ctx.fillStyle = `rgba(224, 108, 117, ${pulse})`;
+      ctx.font = "700 15px 'Segoe UI', sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(`⚡ EXTERNAL JOLT INCOMING ${arrow} (Use Gyroscope!)`, w * 0.5, 42);
+      ctx.restore();
     }
 
     drawFireflies(ctx, w, h) {
