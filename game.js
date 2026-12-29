@@ -35,8 +35,10 @@
       // Gameplay state
       this.score = 0;
       this.stability = 100;
+      this.balanceState = "stable"; // "stable" | "warning" | "unstable"
       this.tiltAngle = 0;
       this.tiltVelocity = 0;
+      this.platformInertia = 1.4;
       this.gyroSpin = 0;
       this.inputTilt = 0;
       this.canopyWeight = 0.25; // Canopy imbalance torque
@@ -297,15 +299,27 @@
       // Balance calculation: gravity + gardener + canopy weight vs gyroscope counter-torque
       const gardenerTorque = (this.gardener.x / 145) * 0.75;
       const gravityTorque = Math.sin(this.tiltAngle) * 3.0;
-      const playerTorque = control * 1.4 + gardenerTorque + this.canopyWeight - gyroCounterTorque;
-      const damping = -this.tiltVelocity * (this.gyro.active ? 1.8 : 1.1);
+      const netTorque = gravityTorque + control * 1.4 + gardenerTorque + this.canopyWeight - gyroCounterTorque;
+      const angularAccel = netTorque / this.platformInertia;
+      const damping = -this.tiltVelocity * (this.gyro.active ? 2.1 : 1.15);
 
-      this.tiltVelocity += (gravityTorque + playerTorque + damping) * dt;
+      this.tiltVelocity += (angularAccel + damping) * dt;
+      this.tiltVelocity = Math.max(-2.5, Math.min(2.5, this.tiltVelocity));
       this.tiltAngle += this.tiltVelocity * dt;
 
-      const tiltRatio = Math.min(1, Math.abs(this.tiltAngle) / 0.85);
+      // Smoothly classify stable vs unstable states
+      const absTilt = Math.abs(this.tiltAngle);
+      if (absTilt < 0.22 && Math.abs(this.tiltVelocity) < 0.25) {
+        this.balanceState = "stable";
+      } else if (absTilt < 0.5) {
+        this.balanceState = "warning";
+      } else {
+        this.balanceState = "unstable";
+      }
+
+      const tiltRatio = Math.min(1, absTilt / 0.85);
       this.stability = Math.max(0, Math.round((1 - tiltRatio) * 100));
-      this.score += dt * 10;
+      this.score += dt * (this.balanceState === "stable" ? 14 : 8);
 
       if (Math.abs(this.tiltAngle) >= 0.85) {
         this.state = "gameover";
@@ -726,6 +740,11 @@
         } else {
           g.vx -= Math.sign(g.vx) * friction * dt;
         }
+      }
+
+      // Slope-induced gravity when standing on a tilted platform
+      if (g.onGround) {
+        g.vx += Math.sin(this.tiltAngle) * gravity * 0.55 * dt;
       }
 
       if (this.keys.up && g.onGround) {
