@@ -24,6 +24,7 @@
       this.overlayTitle = document.getElementById("overlay-title");
       this.overlaySubtitle = document.getElementById("overlay-subtitle");
       this.btnStart = document.getElementById("btn-start");
+      this.btnNext = document.getElementById("btn-next");
       this.btnMenu = document.getElementById("btn-menu");
       this.btnLevel1 = document.getElementById("btn-level-1");
       this.btnLevel2 = document.getElementById("btn-level-2");
@@ -51,6 +52,8 @@
       this.objectiveCount = 0;
       this.objectiveTarget = 5;
       this.stability = 100;
+      this.criticalTimer = 0;
+      this.criticalDuration = 3.0;
       this.balanceState = "stable"; // "stable" | "warning" | "unstable"
       this.tiltAngle = 0;
       this.tiltVelocity = 0;
@@ -230,6 +233,7 @@
     bindEvents() {
       window.addEventListener("resize", () => this.resize());
       this.btnStart.addEventListener("click", () => this.startGame(this.selectedLevel));
+      this.btnNext.addEventListener("click", () => this.startGame(Math.min(2, this.level + 1)));
       this.btnMenu.addEventListener("click", () => this.returnToMenu());
       this.btnLevel1.addEventListener("click", () => {
         this.selectedLevel = 1;
@@ -321,6 +325,7 @@
       this.objectiveTarget = level === 1 ? 5 : 7;
       this.tutorialStep = level === 1 ? 0 : 4;
       this.stability = 100;
+      this.criticalTimer = 0;
       this.tiltAngle = 0.04;
       this.tiltVelocity = 0;
       this.inputTilt = 0;
@@ -337,6 +342,7 @@
         sw.lockedTimer = 0;
       }
       this.btnPause.textContent = "Pause";
+      this.btnNext.classList.add("hidden");
       this.btnMenu.classList.add("hidden");
       this.levelSelectEl.classList.add("hidden");
       this.overlay.classList.add("hidden");
@@ -348,6 +354,7 @@
       this.overlayTitle.textContent = "Bonsai Gyroscope";
       this.overlaySubtitle.textContent = "Select a level and stabilize the floating bonsai terrace.";
       this.btnStart.textContent = "Start Game";
+      this.btnNext.classList.add("hidden");
       this.btnMenu.classList.add("hidden");
       this.levelSelectEl.classList.remove("hidden");
       this.updateLevelButtons();
@@ -477,14 +484,61 @@
       this.stability = Math.max(0, Math.round((1 - tiltRatio) * 100));
       this.score += dt * (this.balanceState === "stable" ? 14 : 8);
 
-      if (Math.abs(this.tiltAngle) >= 0.85) {
-        this.state = "gameover";
-        this.overlayTitle.textContent = "Balance Lost";
-        this.overlaySubtitle.textContent = `Final Score: ${Math.floor(this.score)}`;
-        this.btnStart.textContent = "Play Again";
-        this.overlay.classList.remove("hidden");
+      // Critical stability duration check
+      if (this.stability <= 15) {
+        this.criticalTimer += dt;
+      } else {
+        this.criticalTimer = Math.max(0, this.criticalTimer - dt * 2);
       }
 
+      // WIN condition: all objectives completed & platform stable
+      if (this.objectiveCount >= this.objectiveTarget && this.balanceState === "stable") {
+        this.triggerVictory();
+        return;
+      }
+
+      // LOSE condition: extreme tilt or critical stability duration exceeded
+      if (absTilt >= 0.85 || this.criticalTimer >= this.criticalDuration) {
+        this.triggerGameOver();
+      }
+
+      this.updateHUD();
+    }
+
+    triggerVictory() {
+      this.state = "victory";
+      if (!this.progress.completedLevels.includes(this.level)) {
+        this.progress.completedLevels.push(this.level);
+      }
+      if (this.level === 1 && this.progress.unlockedLevel < 2) {
+        this.progress.unlockedLevel = 2;
+      }
+      this.saveProgress();
+      this.updateLevelButtons();
+
+      this.overlayTitle.textContent = `Level ${this.level} Complete!`;
+      this.overlaySubtitle.textContent = `Terrace stabilized! Score: ${Math.floor(this.score)}`;
+      this.btnStart.textContent = "Restart Level";
+      if (this.level < 2) {
+        this.btnNext.classList.remove("hidden");
+      } else {
+        this.btnNext.classList.add("hidden");
+      }
+      this.btnMenu.classList.remove("hidden");
+      this.levelSelectEl.classList.add("hidden");
+      this.overlay.classList.remove("hidden");
+      this.updateHUD();
+    }
+
+    triggerGameOver() {
+      this.state = "gameover";
+      this.overlayTitle.textContent = "Balance Lost";
+      this.overlaySubtitle.textContent = `Final Score: ${Math.floor(this.score)}`;
+      this.btnStart.textContent = "Restart Level";
+      this.btnNext.classList.add("hidden");
+      this.btnMenu.classList.remove("hidden");
+      this.levelSelectEl.classList.add("hidden");
+      this.overlay.classList.remove("hidden");
       this.updateHUD();
     }
 
@@ -988,22 +1042,7 @@
         if (Math.abs(g.x - spot.x) < 36 && Math.abs(g.y - spot.y) < 30) {
           g.interactTimer = 0.45;
           this.score += 25;
-          this.objectiveCount += 1;
-          if (this.objectiveCount >= this.objectiveTarget) {
-            if (!this.progress.completedLevels.includes(this.level)) {
-              this.progress.completedLevels.push(this.level);
-            }
-            if (this.level === 1 && this.progress.unlockedLevel < 2) {
-              this.progress.unlockedLevel = 2;
-            }
-            this.saveProgress();
-            this.updateLevelButtons();
-
-            this.level += 1;
-            this.objectiveCount = 0;
-            this.objectiveTarget += 2;
-            this.score += 100;
-          }
+          this.objectiveCount = Math.min(this.objectiveTarget, this.objectiveCount + 1);
           this.stability = Math.min(100, this.stability + 5);
           if (spot.id === "bonsai") {
             this.canopyWeight = Math.max(0, this.canopyWeight - 0.25);
