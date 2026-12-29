@@ -39,7 +39,19 @@
       this.tiltVelocity = 0;
       this.gyroSpin = 0;
       this.inputTilt = 0;
-      this.keys = { left: false, right: false, up: false, down: false, interact: false };
+      this.canopyWeight = 0.25; // Canopy imbalance torque
+      this.keys = { left: false, right: false, up: false, down: false, gyroLeft: false, gyroRight: false };
+
+      // Interactive 3-ring Gyroscope Gimbal Array
+      this.gyro = {
+        active: true,
+        selectedRing: 0,
+        rings: [
+          { name: "Outer", radiusX: 185, radiusY: 46, angle: 0, spin: 0, speed: 1.6 },
+          { name: "Middle", radiusX: 152, radiusY: 36, angle: 0, spin: 0, speed: -2.4 },
+          { name: "Inner", radiusX: 118, radiusY: 26, angle: 0, spin: 0, speed: 3.5 }
+        ]
+      };
 
       // Playable Fantasy Gardener character
       this.gardener = {
@@ -138,6 +150,14 @@
         if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") this.keys.left = true;
         if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") this.keys.right = true;
         if (e.key === "ArrowUp" || e.key === "w" || e.key === "W") this.keys.up = true;
+        if (e.key === "q" || e.key === "Q") this.keys.gyroLeft = true;
+        if (e.key === "e" || e.key === "E") this.keys.gyroRight = true;
+        if (e.key === "g" || e.key === "G" || e.key === "Shift") {
+          this.gyro.active = !this.gyro.active;
+        }
+        if (e.key === "1") this.gyro.selectedRing = 0;
+        if (e.key === "2") this.gyro.selectedRing = 1;
+        if (e.key === "3") this.gyro.selectedRing = 2;
         if (e.key === "ArrowDown" || e.key === "s" || e.key === "S" || e.key === "e" || e.key === "E") {
           this.keys.down = true;
           this.tryInteract();
@@ -151,7 +171,9 @@
         if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") this.keys.left = false;
         if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") this.keys.right = false;
         if (e.key === "ArrowUp" || e.key === "w" || e.key === "W") this.keys.up = false;
-        if (e.key === "ArrowDown" || e.key === "s" || e.key === "S" || e.key === "e" || e.key === "E") {
+        if (e.key === "q" || e.key === "Q") this.keys.gyroLeft = false;
+        if (e.key === "e" || e.key === "E") this.keys.gyroRight = false;
+        if (e.key === "ArrowDown" || e.key === "s" || e.key === "S") {
           this.keys.down = false;
         }
       });
@@ -251,16 +273,32 @@
 
       this.updateGardener(dt);
 
+      // Update gyroscope gimbal rings
+      const ring = this.gyro.rings[this.gyro.selectedRing];
+      if (this.keys.gyroLeft) ring.angle = Math.max(-0.8, ring.angle - 1.4 * dt);
+      if (this.keys.gyroRight) ring.angle = Math.min(0.8, ring.angle + 1.4 * dt);
+
+      let gyroCounterTorque = 0;
+      for (const r of this.gyro.rings) {
+        r.spin += dt * r.speed * (this.gyro.active ? 2.2 : 0.6);
+        if (this.gyro.active) {
+          gyroCounterTorque += r.angle * 1.35;
+        }
+      }
+
+      // Canopy grows slightly over time, adding subtle imbalance until pruned
+      this.canopyWeight = Math.min(0.65, this.canopyWeight + dt * 0.015);
+
       let control = this.inputTilt;
-      if (this.keys.left) control -= 1;
-      if (this.keys.right) control += 1;
+      if (this.keys.left) control -= 0.4;
+      if (this.keys.right) control += 0.4;
       control = Math.max(-1, Math.min(1, control));
 
-      // Gardener's position gently shifts terrace balance
-      const gardenerTorque = (this.gardener.x / 145) * 0.85;
-      const gravityTorque = Math.sin(this.tiltAngle) * 3.2;
-      const playerTorque = control * 2.6 + gardenerTorque;
-      const damping = -this.tiltVelocity * 1.4;
+      // Balance calculation: gravity + gardener + canopy weight vs gyroscope counter-torque
+      const gardenerTorque = (this.gardener.x / 145) * 0.75;
+      const gravityTorque = Math.sin(this.tiltAngle) * 3.0;
+      const playerTorque = control * 1.4 + gardenerTorque + this.canopyWeight - gyroCounterTorque;
+      const damping = -this.tiltVelocity * (this.gyro.active ? 1.8 : 1.1);
 
       this.tiltVelocity += (gravityTorque + playerTorque + damping) * dt;
       this.tiltAngle += this.tiltVelocity * dt;
@@ -462,27 +500,35 @@
     }
 
     drawGyroscope(ctx) {
-      // Outer golden gimbal ring
-      ctx.strokeStyle = "#d9b26f";
-      ctx.lineWidth = 5;
-      ctx.beginPath();
-      ctx.ellipse(0, 12, 175, 42, 0, 0, Math.PI * 2);
-      ctx.stroke();
+      const isLow = this.stability < 35;
+      const baseColor = isLow ? "#e06c75" : this.gyro.active ? "#7fb685" : "#d9b26f";
 
-      // Inner spinning ring
-      ctx.strokeStyle = "rgba(217, 178, 111, 0.55)";
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.ellipse(0, 12, 145, 32, 0, 0, Math.PI * 2);
-      ctx.stroke();
+      for (let i = 0; i < this.gyro.rings.length; i++) {
+        const r = this.gyro.rings[i];
+        const isSelected = i === this.gyro.selectedRing;
 
-      // Orbiting energy node
-      const orbX = Math.cos(this.gyroSpin) * 168;
-      const orbY = 12 + Math.sin(this.gyroSpin) * 40;
-      ctx.fillStyle = "#f9efd6";
-      ctx.beginPath();
-      ctx.arc(orbX, orbY, 5, 0, Math.PI * 2);
-      ctx.fill();
+        ctx.save();
+        ctx.translate(0, 14);
+        ctx.rotate(r.angle);
+
+        ctx.strokeStyle = isSelected ? "#f9efd6" : baseColor;
+        ctx.globalAlpha = isSelected ? 0.95 : 0.6;
+        ctx.lineWidth = isSelected ? 4 : 2.5;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, r.radiusX, r.radiusY, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Orbiting gyroscope node on each ring
+        const orbX = Math.cos(r.spin) * r.radiusX;
+        const orbY = Math.sin(r.spin) * r.radiusY;
+        ctx.fillStyle = this.gyro.active ? "#8fd49c" : "#f9efd6";
+        ctx.beginPath();
+        ctx.arc(orbX, orbY, isSelected ? 5 : 3.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+      }
+      ctx.globalAlpha = 1;
     }
 
     drawMainTerrace(ctx) {
@@ -736,6 +782,9 @@
           g.interactTimer = 0.45;
           this.score += 25;
           this.stability = Math.min(100, this.stability + 5);
+          if (spot.id === "bonsai") {
+            this.canopyWeight = Math.max(0, this.canopyWeight - 0.25);
+          }
           this.tiltVelocity *= 0.6;
           for (let i = 0; i < 12; i++) {
             this.particles.push({
