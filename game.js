@@ -41,11 +41,16 @@
       this.platformInertia = 1.4;
 
       // Interactive Switches connected to Gyroscope Nodes
+      this.lastUsedSwitchId = 0;
       this.switches = [
-        { id: 0, label: "S1: Outer", key: "Z", on: true, anim: 1, x: -75, y: 0 },
-        { id: 1, label: "S2: Mid", key: "X", on: true, anim: 1, x: 0, y: 0 },
-        { id: 2, label: "S3: Inner", key: "C", on: true, anim: 1, x: 75, y: 0 }
+        { id: 0, label: "S1: Outer", key: "Z", on: true, anim: 1, lockedTimer: 0, x: -75, y: 0 },
+        { id: 1, label: "S2: Mid", key: "X", on: true, anim: 1, lockedTimer: 0, x: 0, y: 0 },
+        { id: 2, label: "S3: Inner", key: "C", on: true, anim: 1, lockedTimer: 0, x: 75, y: 0 }
       ];
+
+      // Periodic EMP Pulses
+      this.empTimer = 11.0;
+      this.empPulseAnim = 0;
 
       // External Jolt Events
       this.joltTimer = 6.0;
@@ -309,6 +314,7 @@
 
       this.updateGardener(dt);
       this.updateJolts(dt);
+      this.updateEMP(dt);
 
       // Update gyroscope gimbal rings
       const ring = this.gyro.rings[this.gyro.selectedRing];
@@ -436,8 +442,9 @@
       // 7. Jolt Warning Indicator
       this.drawJoltWarning(ctx, w, h);
 
-      // 8. Interactive Switch Panel
+      // 8. Interactive Switch Panel & EMP HUD
       this.drawSwitches(ctx, w, h);
+      this.drawEMP(ctx, w, h);
 
       ctx.restore();
     }
@@ -1008,8 +1015,54 @@
 
     toggleSwitch(index) {
       const sw = this.switches[index];
-      if (!sw) return;
+      if (!sw || sw.lockedTimer > 0) return;
       sw.on = !sw.on;
+      this.lastUsedSwitchId = index;
+    }
+
+    updateEMP(dt) {
+      if (this.empPulseAnim > 0) {
+        this.empPulseAnim = Math.max(0, this.empPulseAnim - dt * 1.8);
+      }
+
+      for (const sw of this.switches) {
+        if (sw.lockedTimer > 0) {
+          sw.lockedTimer = Math.max(0, sw.lockedTimer - dt);
+        }
+      }
+
+      this.empTimer -= dt;
+      if (this.empTimer <= 0) {
+        const target = this.switches[this.lastUsedSwitchId];
+        if (target) {
+          target.lockedTimer = 4.5;
+        }
+        this.empPulseAnim = 1.0;
+        this.empTimer = 11.0 + Math.random() * 3.0;
+      }
+    }
+
+    drawEMP(ctx, w, h) {
+      if (this.state !== "playing" && this.state !== "paused") return;
+
+      // HUD EMP Countdown
+      const isWarning = this.empTimer <= 2.5;
+      ctx.save();
+      ctx.font = "700 13px 'Segoe UI', sans-serif";
+      ctx.textAlign = "left";
+      ctx.fillStyle = isWarning ? "#6ed3cf" : "rgba(238, 243, 238, 0.75)";
+      ctx.fillText(`⚡ EMP: ${Math.max(0, this.empTimer).toFixed(1)}s`, 18, 28);
+
+      // Expanding electric shockwave on pulse
+      if (this.empPulseAnim > 0) {
+        const radius = (1 - this.empPulseAnim) * Math.min(w, h) * 0.55;
+        ctx.strokeStyle = `rgba(110, 211, 207, ${this.empPulseAnim * 0.85})`;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(w * 0.5, h * 0.62, radius, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
     }
 
     drawSwitches(ctx, w, h) {
@@ -1024,8 +1077,8 @@
       for (const sw of this.switches) {
         const sx = baseX + sw.x;
         ctx.fillStyle = "rgba(23, 32, 28, 0.88)";
-        ctx.strokeStyle = sw.on ? "#7fb685" : "rgba(182, 209, 184, 0.25)";
-        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = sw.lockedTimer > 0 ? "#6ed3cf" : sw.on ? "#7fb685" : "rgba(182, 209, 184, 0.25)";
+        ctx.lineWidth = sw.lockedTimer > 0 ? 2.5 : 1.5;
         ctx.beginPath();
         ctx.roundRect(sx - 32, baseY - 16, 64, 32, 8);
         ctx.fill();
@@ -1033,13 +1086,14 @@
 
         // Animated toggle knob
         const knobX = sx - 12 + sw.anim * 24;
-        ctx.fillStyle = sw.on ? "#8fd49c" : "#9eb0a2";
+        ctx.fillStyle = sw.lockedTimer > 0 ? "#6ed3cf" : sw.on ? "#8fd49c" : "#9eb0a2";
         ctx.beginPath();
         ctx.arc(knobX, baseY + 4, 5, 0, Math.PI * 2);
         ctx.fill();
 
-        ctx.fillStyle = "#eef3ee";
-        ctx.fillText(`${sw.label} [${sw.key}]`, sx, baseY - 4);
+        ctx.fillStyle = sw.lockedTimer > 0 ? "#6ed3cf" : "#eef3ee";
+        const labelText = sw.lockedTimer > 0 ? `LOCK ${sw.lockedTimer.toFixed(1)}s` : `${sw.label} [${sw.key}]`;
+        ctx.fillText(labelText, sx, baseY - 4);
       }
       ctx.restore();
     }
