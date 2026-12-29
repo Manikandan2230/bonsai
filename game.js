@@ -40,6 +40,13 @@
       this.tiltVelocity = 0;
       this.platformInertia = 1.4;
 
+      // Interactive Switches connected to Gyroscope Nodes
+      this.switches = [
+        { id: 0, label: "S1: Outer", key: "Z", on: true, anim: 1, x: -75, y: 0 },
+        { id: 1, label: "S2: Mid", key: "X", on: true, anim: 1, x: 0, y: 0 },
+        { id: 2, label: "S3: Inner", key: "C", on: true, anim: 1, x: 75, y: 0 }
+      ];
+
       // External Jolt Events
       this.joltTimer = 6.0;
       this.joltWarningTimer = 0;
@@ -168,6 +175,9 @@
         if (e.key === "1") this.gyro.selectedRing = 0;
         if (e.key === "2") this.gyro.selectedRing = 1;
         if (e.key === "3") this.gyro.selectedRing = 2;
+        if (e.key === "z" || e.key === "Z") this.toggleSwitch(0);
+        if (e.key === "x" || e.key === "X") this.toggleSwitch(1);
+        if (e.key === "c" || e.key === "C") this.toggleSwitch(2);
         if (e.key === "ArrowDown" || e.key === "s" || e.key === "S" || e.key === "e" || e.key === "E") {
           this.keys.down = true;
           this.tryInteract();
@@ -193,6 +203,22 @@
         const rect = this.canvas.getBoundingClientRect();
         const normalizedX = ((e.clientX - rect.left) / rect.width) * 2 - 1;
         this.inputTilt = Math.max(-1, Math.min(1, normalizedX));
+      });
+
+      this.canvas.addEventListener("pointerdown", (e) => {
+        if (this.state !== "playing") return;
+        const rect = this.canvas.getBoundingClientRect();
+        const px = e.clientX - rect.left;
+        const py = e.clientY - rect.top;
+        const baseY = this.height - 46;
+        const baseX = this.width * 0.5;
+        for (const sw of this.switches) {
+          const sx = baseX + sw.x;
+          if (Math.abs(px - sx) <= 32 && Math.abs(py - baseY) <= 18) {
+            this.toggleSwitch(sw.id);
+            break;
+          }
+        }
       });
     }
 
@@ -290,9 +316,15 @@
       if (this.keys.gyroRight) ring.angle = Math.min(0.8, ring.angle + 1.4 * dt);
 
       let gyroCounterTorque = 0;
-      for (const r of this.gyro.rings) {
-        r.spin += dt * r.speed * (this.gyro.active ? 2.2 : 0.6);
-        if (this.gyro.active) {
+      for (let i = 0; i < this.gyro.rings.length; i++) {
+        const r = this.gyro.rings[i];
+        const sw = this.switches[i];
+        // Smoothly animate switch lever
+        sw.anim += ((sw.on ? 1 : 0) - sw.anim) * Math.min(1, dt * 12);
+
+        const nodeActive = this.gyro.active && sw.on;
+        r.spin += dt * r.speed * (nodeActive ? 2.2 : 0.4);
+        if (nodeActive) {
           gyroCounterTorque += r.angle * 1.35;
         }
       }
@@ -403,6 +435,9 @@
 
       // 7. Jolt Warning Indicator
       this.drawJoltWarning(ctx, w, h);
+
+      // 8. Interactive Switch Panel
+      this.drawSwitches(ctx, w, h);
 
       ctx.restore();
     }
@@ -968,6 +1003,44 @@
       ctx.font = "700 15px 'Segoe UI', sans-serif";
       ctx.textAlign = "center";
       ctx.fillText(`⚡ EXTERNAL JOLT INCOMING ${arrow} (Use Gyroscope!)`, w * 0.5, 42);
+      ctx.restore();
+    }
+
+    toggleSwitch(index) {
+      const sw = this.switches[index];
+      if (!sw) return;
+      sw.on = !sw.on;
+    }
+
+    drawSwitches(ctx, w, h) {
+      if (this.state !== "playing" && this.state !== "paused") return;
+      const baseY = h - 46;
+      const baseX = w * 0.5;
+
+      ctx.save();
+      ctx.font = "600 11px 'Segoe UI', sans-serif";
+      ctx.textAlign = "center";
+
+      for (const sw of this.switches) {
+        const sx = baseX + sw.x;
+        ctx.fillStyle = "rgba(23, 32, 28, 0.88)";
+        ctx.strokeStyle = sw.on ? "#7fb685" : "rgba(182, 209, 184, 0.25)";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.roundRect(sx - 32, baseY - 16, 64, 32, 8);
+        ctx.fill();
+        ctx.stroke();
+
+        // Animated toggle knob
+        const knobX = sx - 12 + sw.anim * 24;
+        ctx.fillStyle = sw.on ? "#8fd49c" : "#9eb0a2";
+        ctx.beginPath();
+        ctx.arc(knobX, baseY + 4, 5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#eef3ee";
+        ctx.fillText(`${sw.label} [${sw.key}]`, sx, baseY - 4);
+      }
       ctx.restore();
     }
 
