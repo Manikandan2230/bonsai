@@ -56,6 +56,15 @@
         { id: 2, label: "S3: Inner", key: "C", on: true, anim: 1, lockedTimer: 0, x: 75, y: 0 }
       ];
 
+      // Level 1 Guided Tutorial
+      this.tutorialStep = 0; // 0..3, 4 = complete
+      this.tutorialSteps = [
+        "Tutorial 1/4: Move with A/D or ←/→ and jump with W/↑",
+        "Tutorial 2/4: Adjust Gyroscope with Q/E (or 1-3) to balance",
+        "Tutorial 3/4: Toggle a Switch with Z/X/C or click",
+        "Tutorial 4/4: Tend the Bonsai/Pond/Flowers (S/↓/E) to stabilize!"
+      ];
+
       // Overgrowing Branch Knocks (obstacles)
       this.branchKnocks = [
         { x: -58, y: -25, growth: 0.2, speed: 0.14, cooldown: 0 },
@@ -327,6 +336,14 @@
       if (this.state !== "playing") return;
 
       this.updateGardener(dt);
+      // Update tutorial progress in Level 1
+      if (this.level === 1 && this.tutorialStep < 4) {
+        if (this.tutorialStep === 0 && (this.keys.left || this.keys.right || this.keys.up)) {
+          this.tutorialStep = 1;
+        } else if (this.tutorialStep === 1 && (this.keys.gyroLeft || this.keys.gyroRight)) {
+          this.tutorialStep = 2;
+        }
+      }
       this.updateJolts(dt);
       this.updateEMP(dt);
       this.updateBranchKnocks(dt);
@@ -471,9 +488,10 @@
       // 7. Jolt Warning Indicator
       this.drawJoltWarning(ctx, w, h);
 
-      // 8. Interactive Switch Panel & EMP HUD
+      // 8. Interactive Switch Panel, EMP HUD & Tutorial
       this.drawSwitches(ctx, w, h);
       this.drawEMP(ctx, w, h);
+      this.drawTutorial(ctx, w, h);
 
       ctx.restore();
     }
@@ -1034,8 +1052,8 @@
         this.joltTimer -= dt;
         if (this.joltTimer <= 0) {
           this.joltDirection = Math.random() > 0.5 ? 1 : -1;
-          this.joltIntensity = 0.75 + Math.random() * 0.55;
-          this.joltWarningTimer = 1.6;
+          this.joltIntensity = this.level === 1 ? 0.45 + Math.random() * 0.25 : 0.75 + Math.random() * 0.55;
+          this.joltWarningTimer = 1.8;
         }
       }
     }
@@ -1057,6 +1075,30 @@
       if (!sw || sw.lockedTimer > 0) return;
       sw.on = !sw.on;
       this.lastUsedSwitchId = index;
+      if (this.level === 1 && this.tutorialStep === 2) {
+        this.tutorialStep = 3;
+      }
+    }
+
+    drawTutorial(ctx, w, h) {
+      if (this.state !== "playing" || this.level !== 1 || this.tutorialStep >= 4) return;
+      const text = this.tutorialSteps[this.tutorialStep];
+      ctx.save();
+      ctx.font = "600 13px 'Segoe UI', sans-serif";
+      ctx.textAlign = "center";
+      const padX = 16;
+      const textW = ctx.measureText(text).width + padX * 2;
+      ctx.fillStyle = "rgba(23, 32, 28, 0.85)";
+      ctx.strokeStyle = "#7fb685";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.roundRect(w * 0.5 - textW * 0.5, 14, textW, 28, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#eef3ee";
+      ctx.fillText(text, w * 0.5, 33);
+      ctx.restore();
     }
 
     updateEMP(dt) {
