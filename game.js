@@ -30,6 +30,18 @@
       this.btnLevel2 = document.getElementById("btn-level-2");
       this.levelSelectEl = document.getElementById("level-select");
       this.btnPause = document.getElementById("btn-pause");
+      this.btnMute = document.getElementById("btn-mute");
+      this.volumeSlider = document.getElementById("volume-slider");
+
+      // Web Audio API system
+      this.audioCtx = null;
+      this.masterGain = null;
+      this.muted = false;
+      this.volume = 0.5;
+      this.musicTimer = 0;
+      this.musicStep = 0;
+      this.stepSoundTimer = 0;
+      this.gyroSoundTimer = 0;
 
       // Progression state (localStorage)
       this.progress = this.loadProgress();
@@ -246,6 +258,11 @@
         }
       });
       this.btnPause.addEventListener("click", () => this.togglePause());
+      this.btnMute.addEventListener("click", () => this.toggleMute());
+      this.volumeSlider.addEventListener("input", (e) => {
+        this.volume = parseFloat(e.target.value);
+        if (this.masterGain) this.masterGain.gain.value = this.muted ? 0 : this.volume;
+      });
 
       window.addEventListener("keydown", (e) => {
         if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") this.keys.left = true;
@@ -318,6 +335,7 @@
     }
 
     startGame(level = this.selectedLevel) {
+      this.unlockAudio();
       this.level = level;
       this.selectedLevel = level;
       this.score = 0;
@@ -431,6 +449,7 @@
       this.updateJolts(dt);
       this.updateEMP(dt);
       this.updateBranchKnocks(dt);
+      this.updateAudio(dt);
 
       // Update gyroscope gimbal rings
       const ring = this.gyro.rings[this.gyro.selectedRing];
@@ -518,6 +537,9 @@
 
       this.overlayTitle.textContent = `Level ${this.level} Complete!`;
       this.overlaySubtitle.textContent = `Terrace stabilized! Score: ${Math.floor(this.score)}`;
+      this.playTone(523.25, 0.14, "triangle", 0.25);
+      setTimeout(() => this.playTone(659.25, 0.14, "triangle", 0.25), 110);
+      setTimeout(() => this.playTone(783.99, 0.28, "triangle", 0.28), 220);
 
       // Celebratory victory particles
       for (let i = 0; i < 36; i++) {
@@ -546,6 +568,8 @@
 
     triggerGameOver() {
       this.state = "gameover";
+      this.playTone(220, 0.22, "sawtooth", 0.18);
+      setTimeout(() => this.playTone(164.81, 0.35, "sawtooth", 0.18), 160);
       this.overlayTitle.textContent = "Balance Lost";
       this.overlaySubtitle.textContent = `Final Score: ${Math.floor(this.score)}`;
       this.btnStart.textContent = "Restart Level";
@@ -1217,6 +1241,7 @@
       if (!sw || sw.lockedTimer > 0) return;
       sw.on = !sw.on;
       this.lastUsedSwitchId = index;
+      this.playTone(sw.on ? 620 : 380, 0.08, "sine", 0.2);
       if (this.level === 1 && this.tutorialStep === 2) {
         this.tutorialStep = 3;
       }
@@ -1261,6 +1286,7 @@
           target.lockedTimer = this.level >= 2 ? 5.5 : 4.5;
         }
         this.empPulseAnim = 1.0;
+        this.playTone(880, 0.15, "square", 0.14);
         this.empTimer = this.level >= 2 ? 8.0 + Math.random() * 2.5 : 11.0 + Math.random() * 3.0;
       }
     }
@@ -1363,6 +1389,76 @@
         ctx.arc(b.x - 4, b.y - h, 5 * b.growth, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
+      }
+    }
+
+    unlockAudio() {
+      if (!this.audioCtx) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        this.audioCtx = new AudioCtx();
+        this.masterGain = this.audioCtx.createGain();
+        this.masterGain.gain.value = this.muted ? 0 : this.volume;
+        this.masterGain.connect(this.audioCtx.destination);
+      }
+      if (this.audioCtx.state === "suspended") {
+        this.audioCtx.resume();
+      }
+    }
+
+    toggleMute() {
+      this.unlockAudio();
+      this.muted = !this.muted;
+      this.btnMute.textContent = this.muted ? "🔇" : "🔊";
+      if (this.masterGain) {
+        this.masterGain.gain.value = this.muted ? 0 : this.volume;
+      }
+    }
+
+    playTone(freq, duration = 0.12, type = "sine", gainVal = 0.15) {
+      if (!this.audioCtx || this.muted || this.audioCtx.state !== "running") return;
+      const now = this.audioCtx.currentTime;
+      const osc = this.audioCtx.createOscillator();
+      const gain = this.audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      gain.gain.setValueAtTime(gainVal, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(now);
+      osc.stop(now + duration);
+    }
+
+    updateAudio(dt) {
+      if (!this.audioCtx || this.muted) return;
+
+      // Gentle pentatonic fantasy background music
+      this.musicTimer -= dt;
+      if (this.musicTimer <= 0) {
+        const notes = [261.63, 293.66, 329.63, 392.0, 440.0, 523.25];
+        const freq = notes[this.musicStep % notes.length];
+        this.playTone(freq, 0.45, "sine", 0.06);
+        this.musicStep += 1;
+        this.musicTimer = 0.75;
+      }
+
+      // Walking footstep sound
+      if (Math.abs(this.gardener.vx) > 20 && this.gardener.onGround) {
+        this.stepSoundTimer -= dt;
+        if (this.stepSoundTimer <= 0) {
+          this.playTone(140, 0.05, "triangle", 0.08);
+          this.stepSoundTimer = 0.28;
+        }
+      }
+
+      // Gyroscope rotation sound
+      if (this.keys.gyroLeft || this.keys.gyroRight) {
+        this.gyroSoundTimer -= dt;
+        if (this.gyroSoundTimer <= 0) {
+          this.playTone(210, 0.08, "sine", 0.07);
+          this.gyroSoundTimer = 0.16;
+        }
       }
     }
 
