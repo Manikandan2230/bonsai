@@ -518,6 +518,20 @@
 
       this.overlayTitle.textContent = `Level ${this.level} Complete!`;
       this.overlaySubtitle.textContent = `Terrace stabilized! Score: ${Math.floor(this.score)}`;
+
+      // Celebratory victory particles
+      for (let i = 0; i < 36; i++) {
+        const ang = (i / 36) * Math.PI * 2;
+        const spd = 45 + Math.random() * 90;
+        this.particles.push({
+          x: 0,
+          y: -40,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd - 30,
+          life: 1.0 + Math.random() * 0.6,
+          color: i % 2 === 0 ? "#ffd180" : "#8fd49c"
+        });
+      }
       this.btnStart.textContent = "Restart Level";
       if (this.level < 2) {
         this.btnNext.classList.remove("hidden");
@@ -937,22 +951,23 @@
       ctx.quadraticCurveTo(42, -82, 54, -96);
       ctx.stroke();
 
-      // Cloud-pruned foliage pads
+      // Cloud-pruned foliage pads with gentle wind sway
       const pads = [
-        { x: -58, y: -76, rx: 34, ry: 16, c1: "#4e8a62", c2: "#7ec48c" },
-        { x: 54, y: -100, rx: 32, ry: 15, c1: "#4e8a62", c2: "#7ec48c" },
-        { x: -10, y: -116, rx: 46, ry: 21, c1: "#58996c", c2: "#8fd49c" }
+        { x: -58, y: -76, rx: 34, ry: 16, c1: "#4e8a62", c2: "#7ec48c", phase: 0 },
+        { x: 54, y: -100, rx: 32, ry: 15, c1: "#4e8a62", c2: "#7ec48c", phase: 1.4 },
+        { x: -10, y: -116, rx: 46, ry: 21, c1: "#58996c", c2: "#8fd49c", phase: 2.6 }
       ];
 
       for (const pad of pads) {
+        const swayX = Math.sin(this.elapsed * 1.7 + pad.phase) * 2.5;
         ctx.fillStyle = pad.c1;
         ctx.beginPath();
-        ctx.ellipse(pad.x, pad.y + 4, pad.rx, pad.ry, 0, 0, Math.PI * 2);
+        ctx.ellipse(pad.x + swayX, pad.y + 4, pad.rx, pad.ry, 0, 0, Math.PI * 2);
         ctx.fill();
 
         ctx.fillStyle = pad.c2;
         ctx.beginPath();
-        ctx.ellipse(pad.x - 4, pad.y - 2, pad.rx * 0.85, pad.ry * 0.8, 0, 0, Math.PI * 2);
+        ctx.ellipse(pad.x - 4 + swayX * 1.2, pad.y - 2, pad.rx * 0.85, pad.ry * 0.8, 0, 0, Math.PI * 2);
         ctx.fill();
       }
 
