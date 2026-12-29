@@ -39,7 +39,37 @@
       this.tiltVelocity = 0;
       this.gyroSpin = 0;
       this.inputTilt = 0;
-      this.keys = { left: false, right: false };
+      this.keys = { left: false, right: false, up: false, down: false, interact: false };
+
+      // Playable Fantasy Gardener character
+      this.gardener = {
+        x: -10,
+        y: -25,
+        vx: 0,
+        vy: 0,
+        width: 20,
+        height: 36,
+        facing: 1,
+        onGround: true,
+        walkCycle: 0,
+        idleCycle: 0,
+        interactTimer: 0
+      };
+
+      // Platforms on the central terrace (local coordinates)
+      this.platforms = [
+        { x: -145, y: -25, w: 290, h: 12 }, // Main terrace ground
+        { x: -95, y: -62, w: 56, h: 8 },   // Left stone ledge
+        { x: 52, y: -68, w: 62, h: 8 }     // Right stone ledge
+      ];
+
+      // Interactive environment spots
+      this.interactSpots = [
+        { id: "pond", x: -86, y: -24, label: "Pond" },
+        { id: "bonsai", x: 18, y: -28, label: "Bonsai" },
+        { id: "flowers", x: 98, y: -25, label: "Flowers" }
+      ];
+      this.particles = [];
 
       // Ambient scene entities
       this.stars = this.createStars(75);
@@ -107,6 +137,11 @@
       window.addEventListener("keydown", (e) => {
         if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") this.keys.left = true;
         if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") this.keys.right = true;
+        if (e.key === "ArrowUp" || e.key === "w" || e.key === "W") this.keys.up = true;
+        if (e.key === "ArrowDown" || e.key === "s" || e.key === "S" || e.key === "e" || e.key === "E") {
+          this.keys.down = true;
+          this.tryInteract();
+        }
         if ((e.key === " " || e.key === "Escape") && (this.state === "playing" || this.state === "paused")) {
           this.togglePause();
         }
@@ -115,6 +150,10 @@
       window.addEventListener("keyup", (e) => {
         if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") this.keys.left = false;
         if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") this.keys.right = false;
+        if (e.key === "ArrowUp" || e.key === "w" || e.key === "W") this.keys.up = false;
+        if (e.key === "ArrowDown" || e.key === "s" || e.key === "S" || e.key === "e" || e.key === "E") {
+          this.keys.down = false;
+        }
       });
 
       this.canvas.addEventListener("pointermove", (e) => {
@@ -143,6 +182,12 @@
       this.tiltVelocity = 0;
       this.inputTilt = 0;
       this.state = "playing";
+      this.gardener.x = -10;
+      this.gardener.y = -25;
+      this.gardener.vx = 0;
+      this.gardener.vy = 0;
+      this.gardener.onGround = true;
+      this.particles = [];
       this.btnPause.textContent = "Pause";
       this.overlay.classList.add("hidden");
       this.updateHUD();
@@ -193,15 +238,28 @@
         d.t = (d.t + d.speed * dt) % 1;
       }
 
+      // Update particles
+      for (let i = this.particles.length - 1; i >= 0; i--) {
+        const p = this.particles[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.life -= dt;
+        if (p.life <= 0) this.particles.splice(i, 1);
+      }
+
       if (this.state !== "playing") return;
+
+      this.updateGardener(dt);
 
       let control = this.inputTilt;
       if (this.keys.left) control -= 1;
       if (this.keys.right) control += 1;
       control = Math.max(-1, Math.min(1, control));
 
+      // Gardener's position gently shifts terrace balance
+      const gardenerTorque = (this.gardener.x / 145) * 0.85;
       const gravityTorque = Math.sin(this.tiltAngle) * 3.2;
-      const playerTorque = control * 2.6;
+      const playerTorque = control * 2.6 + gardenerTorque;
       const damping = -this.tiltVelocity * 1.4;
 
       this.tiltVelocity += (gravityTorque + playerTorque + damping) * dt;
@@ -262,9 +320,12 @@
       ctx.save();
       ctx.rotate(this.tiltAngle);
       this.drawMainTerrace(ctx);
+      this.drawPlatforms(ctx);
       this.drawWaterAndWaterfall(ctx);
       this.drawGrassAndFlowers(ctx);
       this.drawBonsaiTree(ctx, 18, -28, 1.0);
+      this.drawGardener(ctx);
+      this.drawParticles(ctx);
       ctx.restore();
 
       ctx.restore();
@@ -595,6 +656,189 @@
       }
 
       ctx.restore();
+    }
+
+    updateGardener(dt) {
+      const g = this.gardener;
+      const moveSpeed = 140;
+      const accel = 950;
+      const friction = 820;
+      const gravity = 520;
+      const jumpForce = -235;
+
+      let moveDir = 0;
+      if (this.keys.left) moveDir -= 1;
+      if (this.keys.right) moveDir += 1;
+
+      if (moveDir !== 0) {
+        g.vx += moveDir * accel * dt;
+        g.vx = Math.max(-moveSpeed, Math.min(moveSpeed, g.vx));
+        g.facing = moveDir;
+      } else {
+        if (Math.abs(g.vx) <= friction * dt) {
+          g.vx = 0;
+        } else {
+          g.vx -= Math.sign(g.vx) * friction * dt;
+        }
+      }
+
+      if (this.keys.up && g.onGround) {
+        g.vy = jumpForce;
+        g.onGround = false;
+      }
+
+      g.vy += gravity * dt;
+
+      const prevY = g.y;
+      g.x += g.vx * dt;
+      g.y += g.vy * dt;
+
+      // Character horizontal boundaries
+      const minX = -142;
+      const maxX = 142;
+      if (g.x < minX) {
+        g.x = minX;
+        g.vx = 0;
+      } else if (g.x > maxX) {
+        g.x = maxX;
+        g.vx = 0;
+      }
+
+      // Platform collision detection (one-way top-down landing)
+      g.onGround = false;
+      for (const plat of this.platforms) {
+        const withinX = g.x + g.width * 0.35 >= plat.x && g.x - g.width * 0.35 <= plat.x + plat.w;
+        if (withinX && g.vy >= 0 && prevY <= plat.y && g.y >= plat.y) {
+          g.y = plat.y;
+          g.vy = 0;
+          g.onGround = true;
+          break;
+        }
+      }
+
+      // Animations
+      if (Math.abs(g.vx) > 8 && g.onGround) {
+        g.walkCycle += dt * 11;
+      } else {
+        g.idleCycle += dt * 3;
+      }
+
+      if (g.interactTimer > 0) {
+        g.interactTimer = Math.max(0, g.interactTimer - dt);
+      }
+    }
+
+    tryInteract() {
+      if (this.state !== "playing") return;
+      const g = this.gardener;
+      for (const spot of this.interactSpots) {
+        if (Math.abs(g.x - spot.x) < 36 && Math.abs(g.y - spot.y) < 30) {
+          g.interactTimer = 0.45;
+          this.score += 25;
+          this.stability = Math.min(100, this.stability + 5);
+          this.tiltVelocity *= 0.6;
+          for (let i = 0; i < 12; i++) {
+            this.particles.push({
+              x: spot.x + (Math.random() - 0.5) * 16,
+              y: spot.y - 8,
+              vx: (Math.random() - 0.5) * 55,
+              vy: -25 - Math.random() * 45,
+              life: 0.6 + Math.random() * 0.4,
+              color: spot.id === "pond" ? "#6ed3cf" : "#8fd49c"
+            });
+          }
+          break;
+        }
+      }
+    }
+
+    drawPlatforms(ctx) {
+      for (let i = 1; i < this.platforms.length; i++) {
+        const p = this.platforms[i];
+        ctx.fillStyle = "#5c7069";
+        ctx.beginPath();
+        ctx.roundRect(p.x, p.y, p.w, p.h, 4);
+        ctx.fill();
+        ctx.fillStyle = "#6aa876";
+        ctx.fillRect(p.x + 2, p.y, p.w - 4, 3);
+      }
+    }
+
+    drawGardener(ctx) {
+      const g = this.gardener;
+      const isWalking = Math.abs(g.vx) > 8 && g.onGround;
+      const bob = isWalking ? Math.abs(Math.sin(g.walkCycle)) * -3 : Math.sin(g.idleCycle) * 1.5;
+      const legSwing = isWalking ? Math.sin(g.walkCycle) * 5 : 0;
+
+      ctx.save();
+      ctx.translate(g.x, g.y + bob);
+      ctx.scale(g.facing, 1);
+
+      // Legs
+      ctx.strokeStyle = "#2b3a33";
+      ctx.lineWidth = 3.5;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(-3, -10);
+      ctx.lineTo(-3 + legSwing, 0);
+      ctx.moveTo(3, -10);
+      ctx.lineTo(3 - legSwing, 0);
+      ctx.stroke();
+
+      // Fantasy gardener cloak/robe
+      ctx.fillStyle = "#3f7058";
+      ctx.beginPath();
+      ctx.moveTo(-9, -8);
+      ctx.lineTo(9, -8);
+      ctx.lineTo(6, -24);
+      ctx.lineTo(-6, -24);
+      ctx.closePath();
+      ctx.fill();
+
+      // Head
+      ctx.fillStyle = "#f4dcc4";
+      ctx.beginPath();
+      ctx.arc(0, -28, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Wide-brimmed conical gardener hat
+      ctx.fillStyle = "#d9b26f";
+      ctx.beginPath();
+      ctx.moveTo(-12, -31);
+      ctx.lineTo(12, -31);
+      ctx.lineTo(0, -41);
+      ctx.closePath();
+      ctx.fill();
+
+      // Glowing lantern / staff
+      const armTilt = g.interactTimer > 0 ? 0.5 : isWalking ? Math.cos(g.walkCycle) * 0.2 : 0;
+      ctx.save();
+      ctx.translate(6, -18);
+      ctx.rotate(armTilt);
+      ctx.strokeStyle = "#8c6d53";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, 8);
+      ctx.lineTo(4, -10);
+      ctx.stroke();
+      ctx.fillStyle = "#ffd180";
+      ctx.beginPath();
+      ctx.arc(4, -11, 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      ctx.restore();
+    }
+
+    drawParticles(ctx) {
+      for (const p of this.particles) {
+        ctx.globalAlpha = Math.max(0, p.life);
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
     }
 
     drawFireflies(ctx, w, h) {
