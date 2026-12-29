@@ -573,6 +573,9 @@
 
       this.overlayTitle.textContent = `Level ${this.level} Complete!`;
       this.overlaySubtitle.textContent = `Terrace stabilized! Score: ${Math.floor(this.score)}`;
+      this.btnResume.classList.add("hidden");
+      this.menuTabsEl.classList.add("hidden");
+      this.menuInfoEl.classList.add("hidden");
       this.playTone(523.25, 0.14, "triangle", 0.25);
       setTimeout(() => this.playTone(659.25, 0.14, "triangle", 0.25), 110);
       setTimeout(() => this.playTone(783.99, 0.28, "triangle", 0.28), 220);
@@ -609,9 +612,12 @@
       this.overlayTitle.textContent = "Balance Lost";
       this.overlaySubtitle.textContent = `Final Score: ${Math.floor(this.score)}`;
       this.btnStart.textContent = "Restart Level";
+      this.btnResume.classList.add("hidden");
       this.btnNext.classList.add("hidden");
       this.btnMenu.classList.remove("hidden");
       this.levelSelectEl.classList.add("hidden");
+      this.menuTabsEl.classList.add("hidden");
+      this.menuInfoEl.classList.add("hidden");
       this.overlay.classList.remove("hidden");
       this.updateHUD();
     }
