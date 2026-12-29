@@ -58,7 +58,14 @@
             Keep the bonsai balanced atop the spinning gyroscope. Move your pointer or use
             <kbd>A</kbd> / <kbd>D</kbd> or <kbd>←</kbd> / <kbd>→</kbd> to counter-tilt.
           </p>
-          <button id="btn-start" class="primary-btn" type="button">Start Game</button>
+          <div id="level-select" class="level-select">
+            <button id="btn-level-1" class="level-btn active" type="button">Level 1: Starter</button>
+            <button id="btn-level-2" class="level-btn" type="button" disabled>Level 2: Locked</button>
+          </div>
+          <div class="overlay-actions">
+            <button id="btn-start" class="primary-btn" type="button">Start Game</button>
+            <button id="btn-menu" class="secondary-btn hidden" type="button">Main Menu</button>
+          </div>
         </div>
       </div>
     </main>

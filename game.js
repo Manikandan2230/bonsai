@@ -24,7 +24,15 @@
       this.overlayTitle = document.getElementById("overlay-title");
       this.overlaySubtitle = document.getElementById("overlay-subtitle");
       this.btnStart = document.getElementById("btn-start");
+      this.btnMenu = document.getElementById("btn-menu");
+      this.btnLevel1 = document.getElementById("btn-level-1");
+      this.btnLevel2 = document.getElementById("btn-level-2");
+      this.levelSelectEl = document.getElementById("level-select");
       this.btnPause = document.getElementById("btn-pause");
+
+      // Progression state (localStorage)
+      this.progress = this.loadProgress();
+      this.selectedLevel = 1;
 
       // Viewport & DPI state
       this.width = 0;
@@ -183,13 +191,56 @@
     init() {
       this.resize();
       this.bindEvents();
+      this.updateLevelButtons();
       this.lastTime = performance.now();
       this.rafId = requestAnimationFrame((ts) => this.loop(ts));
     }
 
+    loadProgress() {
+      try {
+        const raw = localStorage.getItem("g0950_bonsai_progress");
+        if (raw) return JSON.parse(raw);
+      } catch (_) {}
+      return { unlockedLevel: 1, completedLevels: [] };
+    }
+
+    saveProgress() {
+      try {
+        localStorage.setItem("g0950_bonsai_progress", JSON.stringify(this.progress));
+      } catch (_) {}
+    }
+
+    updateLevelButtons() {
+      const l1Done = this.progress.completedLevels.includes(1);
+      const l2Unlocked = this.progress.unlockedLevel >= 2;
+      const l2Done = this.progress.completedLevels.includes(2);
+
+      this.btnLevel1.textContent = l1Done ? "Level 1: Starter ✓" : "Level 1: Starter";
+      this.btnLevel1.classList.toggle("active", this.selectedLevel === 1);
+
+      this.btnLevel2.disabled = !l2Unlocked;
+      this.btnLevel2.textContent = !l2Unlocked
+        ? "Level 2: Locked"
+        : l2Done
+        ? "Level 2: Multi-Node ✓"
+        : "Level 2: Multi-Node";
+      this.btnLevel2.classList.toggle("active", this.selectedLevel === 2);
+    }
+
     bindEvents() {
       window.addEventListener("resize", () => this.resize());
-      this.btnStart.addEventListener("click", () => this.startGame());
+      this.btnStart.addEventListener("click", () => this.startGame(this.selectedLevel));
+      this.btnMenu.addEventListener("click", () => this.returnToMenu());
+      this.btnLevel1.addEventListener("click", () => {
+        this.selectedLevel = 1;
+        this.updateLevelButtons();
+      });
+      this.btnLevel2.addEventListener("click", () => {
+        if (this.progress.unlockedLevel >= 2) {
+          this.selectedLevel = 2;
+          this.updateLevelButtons();
+        }
+      });
       this.btnPause.addEventListener("click", () => this.togglePause());
 
       window.addEventListener("keydown", (e) => {
@@ -262,12 +313,18 @@
       this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     }
 
-    startGame() {
+    startGame(level = this.selectedLevel) {
+      this.level = level;
+      this.selectedLevel = level;
       this.score = 0;
+      this.objectiveCount = 0;
+      this.objectiveTarget = level === 1 ? 5 : 7;
+      this.tutorialStep = level === 1 ? 0 : 4;
       this.stability = 100;
       this.tiltAngle = 0.04;
       this.tiltVelocity = 0;
       this.inputTilt = 0;
+      this.canopyWeight = 0.2;
       this.state = "playing";
       this.gardener.x = -10;
       this.gardener.y = -25;
@@ -275,9 +332,26 @@
       this.gardener.vy = 0;
       this.gardener.onGround = true;
       this.particles = [];
+      for (const sw of this.switches) {
+        sw.on = true;
+        sw.lockedTimer = 0;
+      }
       this.btnPause.textContent = "Pause";
+      this.btnMenu.classList.add("hidden");
+      this.levelSelectEl.classList.add("hidden");
       this.overlay.classList.add("hidden");
       this.updateHUD();
+    }
+
+    returnToMenu() {
+      this.state = "menu";
+      this.overlayTitle.textContent = "Bonsai Gyroscope";
+      this.overlaySubtitle.textContent = "Select a level and stabilize the floating bonsai terrace.";
+      this.btnStart.textContent = "Start Game";
+      this.btnMenu.classList.add("hidden");
+      this.levelSelectEl.classList.remove("hidden");
+      this.updateLevelButtons();
+      this.overlay.classList.remove("hidden");
     }
 
     togglePause() {
@@ -286,7 +360,9 @@
         this.btnPause.textContent = "Resume";
         this.overlayTitle.textContent = "Paused";
         this.overlaySubtitle.textContent = "Take a breath. Press Resume or Space to continue.";
-        this.btnStart.textContent = "Restart";
+        this.btnStart.textContent = "Restart Level";
+        this.btnMenu.classList.remove("hidden");
+        this.levelSelectEl.classList.add("hidden");
         this.overlay.classList.remove("hidden");
       } else if (this.state === "paused") {
         this.state = "playing";
@@ -914,6 +990,15 @@
           this.score += 25;
           this.objectiveCount += 1;
           if (this.objectiveCount >= this.objectiveTarget) {
+            if (!this.progress.completedLevels.includes(this.level)) {
+              this.progress.completedLevels.push(this.level);
+            }
+            if (this.level === 1 && this.progress.unlockedLevel < 2) {
+              this.progress.unlockedLevel = 2;
+            }
+            this.saveProgress();
+            this.updateLevelButtons();
+
             this.level += 1;
             this.objectiveCount = 0;
             this.objectiveTarget += 2;
