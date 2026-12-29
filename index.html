@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>G0950: Bonsai Gyroscope</title>
+  <link rel="stylesheet" href="style.css" />
+  <script src="game.js" defer></script>
+</head>
+<body>
+  <div id="game-shell">
+    <header id="game-header">
+      <div class="brand">
+        <span class="badge">G0950</span>
+        <h1>Bonsai Gyroscope</h1>
+      </div>
+      <div class="hud-stats">
+        <div class="stat">
+          <span class="stat-label">Stability</span>
+          <span id="hud-stability" class="stat-value">100%</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">Score</span>
+          <span id="hud-score" class="stat-value">0</span>
+        </div>
+        <button id="btn-pause" class="hud-btn" type="button" aria-label="Pause game">Pause</button>
+      </div>
+    </header>
+
+    <main id="canvas-container">
+      <canvas id="game-canvas" aria-label="G0950: Bonsai Gyroscope game canvas"></canvas>
+
+      <div id="game-overlay" class="overlay">
+        <div class="overlay-card">
+          <p class="overlay-kicker">G0950</p>
+          <h2 id="overlay-title">Bonsai Gyroscope</h2>
+          <p id="overlay-subtitle">
+            Keep the bonsai balanced atop the spinning gyroscope. Move your pointer or use
+            <kbd>A</kbd> / <kbd>D</kbd> or <kbd>←</kbd> / <kbd>→</kbd> to counter-tilt.
+          </p>
+          <button id="btn-start" class="primary-btn" type="button">Start Game</button>
+        </div>
+      </div>
+    </main>
+  </div>
+</body>
+</html>
