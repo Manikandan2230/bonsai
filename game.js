@@ -48,6 +48,12 @@
         { id: 2, label: "S3: Inner", key: "C", on: true, anim: 1, lockedTimer: 0, x: 75, y: 0 }
       ];
 
+      // Overgrowing Branch Knocks (obstacles)
+      this.branchKnocks = [
+        { x: -58, y: -25, growth: 0.2, speed: 0.14, cooldown: 0 },
+        { x: 66, y: -25, growth: 0.0, speed: 0.12, cooldown: 0 }
+      ];
+
       // Periodic EMP Pulses
       this.empTimer = 11.0;
       this.empPulseAnim = 0;
@@ -315,6 +321,7 @@
       this.updateGardener(dt);
       this.updateJolts(dt);
       this.updateEMP(dt);
+      this.updateBranchKnocks(dt);
 
       // Update gyroscope gimbal rings
       const ring = this.gyro.rings[this.gyro.selectedRing];
@@ -430,6 +437,7 @@
       this.drawWaterAndWaterfall(ctx);
       this.drawGrassAndFlowers(ctx);
       this.drawBonsaiTree(ctx, 18, -28, 1.0);
+      this.drawBranchKnocks(ctx);
       this.drawGardener(ctx);
       this.drawParticles(ctx);
       ctx.restore();
@@ -866,6 +874,9 @@
           this.stability = Math.min(100, this.stability + 5);
           if (spot.id === "bonsai") {
             this.canopyWeight = Math.max(0, this.canopyWeight - 0.25);
+            for (const b of this.branchKnocks) {
+              b.growth = Math.max(0, b.growth - 0.6);
+            }
           }
           this.tiltVelocity *= 0.6;
           for (let i = 0; i < 12; i++) {
@@ -1096,6 +1107,50 @@
         ctx.fillText(labelText, sx, baseY - 4);
       }
       ctx.restore();
+    }
+
+    updateBranchKnocks(dt) {
+      const g = this.gardener;
+      for (const b of this.branchKnocks) {
+        if (b.cooldown > 0) b.cooldown = Math.max(0, b.cooldown - dt);
+        b.growth = Math.min(1, b.growth + b.speed * dt);
+
+        // Collision detection when branch is overgrown
+        if (b.growth > 0.65 && b.cooldown <= 0) {
+          const hitX = Math.abs(g.x - b.x) < 16;
+          const hitY = g.y > b.y - 18;
+          if (hitX && hitY) {
+            const pushDir = g.x >= b.x ? 1 : -1;
+            g.vx = pushDir * 175;
+            g.vy = -110;
+            g.onGround = false;
+            this.stability = Math.max(0, this.stability - 6);
+            this.tiltVelocity += pushDir * 0.25;
+            b.cooldown = 1.0;
+          }
+        }
+      }
+    }
+
+    drawBranchKnocks(ctx) {
+      for (const b of this.branchKnocks) {
+        if (b.growth <= 0.05) continue;
+        const h = b.growth * 22;
+        ctx.save();
+        ctx.strokeStyle = b.growth > 0.65 ? "#e06c75" : "#5c4332";
+        ctx.lineWidth = 6;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(b.x, b.y);
+        ctx.quadraticCurveTo(b.x + 6, b.y - h * 0.5, b.x - 4, b.y - h);
+        ctx.stroke();
+
+        ctx.fillStyle = b.growth > 0.65 ? "#ffd180" : "#6aa876";
+        ctx.beginPath();
+        ctx.arc(b.x - 4, b.y - h, 5 * b.growth, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
     }
 
     drawFireflies(ctx, w, h) {
